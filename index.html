@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ポモドーロタイマー</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #1a1a2e;
+      color: #eee;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .app {
+      text-align: center;
+      width: 360px;
+    }
+
+    .mode-tabs {
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+      margin-bottom: 40px;
+    }
+
+    .mode-tab {
+      padding: 8px 18px;
+      border-radius: 20px;
+      border: none;
+      background: transparent;
+      color: #888;
+      cursor: pointer;
+      font-size: 14px;
+      transition: all 0.2s;
+    }
+
+    .mode-tab.active {
+      background: rgba(255,255,255,0.15);
+      color: #fff;
+    }
+
+    .timer-ring {
+      position: relative;
+      width: 260px;
+      height: 260px;
+      margin: 0 auto 40px;
+    }
+
+    .timer-ring svg {
+      transform: rotate(-90deg);
+    }
+
+    .ring-bg {
+      fill: none;
+      stroke: rgba(255,255,255,0.08);
+      stroke-width: 8;
+    }
+
+    .ring-progress {
+      fill: none;
+      stroke: #e84c4c;
+      stroke-width: 8;
+      stroke-linecap: round;
+      transition: stroke-dashoffset 1s linear, stroke 0.5s;
+    }
+
+    .timer-text {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      text-align: center;
+    }
+
+    .time-display {
+      font-size: 56px;
+      font-weight: 300;
+      letter-spacing: 2px;
+      line-height: 1;
+    }
+
+    .mode-label {
+      font-size: 13px;
+      color: #888;
+      margin-top: 8px;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 24px;
+      margin-bottom: 40px;
+    }
+
+    .btn-main {
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      border: none;
+      background: #e84c4c;
+      color: #fff;
+      font-size: 22px;
+      cursor: pointer;
+      transition: transform 0.1s, background 0.2s;
+    }
+
+    .btn-main:active { transform: scale(0.95); }
+
+    .btn-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(255,255,255,0.2);
+      background: transparent;
+      color: #888;
+      font-size: 18px;
+      cursor: pointer;
+      transition: all 0.2s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .btn-icon:hover { color: #fff; border-color: rgba(255,255,255,0.5); }
+
+    .session-dots {
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      margin-bottom: 32px;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.15);
+      transition: background 0.3s;
+    }
+
+    .dot.done { background: #e84c4c; }
+    .dot.current { background: rgba(232, 76, 76, 0.5); }
+
+    .stats {
+      display: flex;
+      justify-content: center;
+      gap: 32px;
+    }
+
+    .stat {
+      text-align: center;
+    }
+
+    .stat-value {
+      font-size: 22px;
+      font-weight: 500;
+    }
+
+    .stat-label {
+      font-size: 12px;
+      color: #666;
+      margin-top: 2px;
+    }
+
+    .break .ring-progress { stroke: #4caf8a; }
+    .break .btn-main { background: #4caf8a; }
+    .break .dot.done { background: #4caf8a; }
+
+    .long-break .ring-progress { stroke: #5b9bd5; }
+    .long-break .btn-main { background: #5b9bd5; }
+  </style>
+</head>
+<body>
+<div class="app" id="app">
+  <div class="mode-tabs">
+    <button class="mode-tab active" onclick="setMode('focus')">集中</button>
+    <button class="mode-tab" onclick="setMode('break')">短い休憩</button>
+    <button class="mode-tab" onclick="setMode('long-break')">長い休憩</button>
+  </div>
+
+  <div class="timer-ring">
+    <svg width="260" height="260" viewBox="0 0 260 260">
+      <circle class="ring-bg" cx="130" cy="130" r="118"/>
+      <circle class="ring-progress" id="ring" cx="130" cy="130" r="118"/>
+    </svg>
+    <div class="timer-text">
+      <div class="time-display" id="timeDisplay">25:00</div>
+      <div class="mode-label" id="modeLabel">集中タイム</div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="btn-icon" onclick="resetTimer()" title="リセット">↺</button>
+    <button class="btn-main" id="mainBtn" onclick="toggleTimer()">▶</button>
+    <button class="btn-icon" onclick="skipSession()" title="スキップ">⇥</button>
+  </div>
+
+  <div class="session-dots" id="dots"></div>
+
+  <div class="stats">
+    <div class="stat">
+      <div class="stat-value" id="completedCount">0</div>
+      <div class="stat-label">完了セッション</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value" id="totalFocusTime">0分</div>
+      <div class="stat-label">集中時間</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const MODES = {
+  focus: { label: '集中タイム', duration: 25 * 60 },
+  break: { label: '短い休憩', duration: 5 * 60 },
+  'long-break': { label: '長い休憩', duration: 15 * 60 }
+};
+
+const CIRCUMFERENCE = 2 * Math.PI * 118;
+
+let mode = 'focus';
+let totalSeconds = MODES.focus.duration;
+let remaining = totalSeconds;
+let running = false;
+let interval = null;
+let sessionInCycle = 0;
+let completedSessions = 0;
+let totalFocusSeconds = 0;
+
+const ring = document.getElementById('ring');
+const timeDisplay = document.getElementById('timeDisplay');
+const modeLabel = document.getElementById('modeLabel');
+const mainBtn = document.getElementById('mainBtn');
+const app = document.getElementById('app');
+
+ring.style.strokeDasharray = CIRCUMFERENCE;
+ring.style.strokeDashoffset = 0;
+
+function updateRing() {
+  const progress = remaining / totalSeconds;
+  ring.style.strokeDashoffset = CIRCUMFERENCE * (1 - progress);
+}
+
+function formatTime(s) {
+  const m = Math.floor(s / 60);
+  const sec = s % 60;
+  return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+}
+
+function setMode(m) {
+  clearInterval(interval);
+  running = false;
+  mode = m;
+  totalSeconds = MODES[m].duration;
+  remaining = totalSeconds;
+  mainBtn.textContent = '▶';
+  modeLabel.textContent = MODES[m].label;
+  timeDisplay.textContent = formatTime(remaining);
+  ring.style.strokeDashoffset = 0;
+  app.className = 'app ' + (m !== 'focus' ? m : '');
+  document.querySelectorAll('.mode-tab').forEach((t, i) => {
+    t.classList.toggle('active', ['focus', 'break', 'long-break'][i] === m);
+  });
+  updateRing();
+}
+
+function toggleTimer() {
+  if (running) {
+    clearInterval(interval);
+    running = false;
+    mainBtn.textContent = '▶';
+  } else {
+    running = true;
+    mainBtn.textContent = '⏸';
+    interval = setInterval(tick, 1000);
+  }
+}
+
+function tick() {
+  remaining--;
+  timeDisplay.textContent = formatTime(remaining);
+  updateRing();
+
+  if (mode === 'focus') totalFocusSeconds++;
+  document.getElementById('totalFocusTime').textContent =
+    Math.floor(totalFocusSeconds / 60) + '分';
+
+  if (remaining <= 0) {
+    clearInterval(interval);
+    running = false;
+    mainBtn.textContent = '▶';
+    onSessionEnd();
+  }
+}
+
+function onSessionEnd() {
+  if (mode === 'focus') {
+    completedSessions++;
+    sessionInCycle++;
+    document.getElementById('completedCount').textContent = completedSessions;
+    updateDots();
+    if (sessionInCycle >= 4) {
+      sessionInCycle = 0;
+      setTimeout(() => setMode('long-break'), 500);
+    } else {
+      setTimeout(() => setMode('break'), 500);
+    }
+  } else {
+    setTimeout(() => setMode('focus'), 500);
+  }
+
+  try {
+    const ctx = new AudioContext();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.frequency.value = mode === 'focus' ? 660 : 440;
+    gain.gain.setValueAtTime(0.3, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.8);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.8);
+  } catch(e) {}
+}
+
+function resetTimer() {
+  clearInterval(interval);
+  running = false;
+  remaining = totalSeconds;
+  mainBtn.textContent = '▶';
+  timeDisplay.textContent = formatTime(remaining);
+  ring.style.strokeDashoffset = 0;
+  updateRing();
+}
+
+function skipSession() {
+  clearInterval(interval);
+  running = false;
+  remaining = 0;
+  onSessionEnd();
+}
+
+function updateDots() {
+  const dotsEl = document.getElementById('dots');
+  dotsEl.innerHTML = '';
+  for (let i = 0; i < 4; i++) {
+    const d = document.createElement('div');
+    d.className = 'dot' +
+      (i < sessionInCycle ? ' done' : '') +
+      (i === sessionInCycle && mode === 'focus' ? ' current' : '');
+    dotsEl.appendChild(d);
+  }
+}
+
+updateDots();
+</script>
+</body>
+</html>
